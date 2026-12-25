@@ -1,24 +1,24 @@
 /* ===== デザイントークン ===== */
 :root {
-  --bg: #f6f4ef;
-  --surface: #fffefb;
-  --sunken: #eeebe4;
-  --line: #e2ded5;
-  --ink: #1d1c1a;
-  --ink-2: #4f4c46;
-  --ink-3: #8c877e;
-  --ink-read: #9a958c;
+  --bg: #ffffff;
+  --surface: #f7f7f8;
+  --sunken: #f0f0f2;
+  --line: #e6e6ea;
+  --ink: #1a1a1c;
+  --ink-2: #4a4a4f;
+  --ink-3: #85858b;
+  --ink-read: #97979d;
   --accent: #1f3f6b;
   --accent-ink: #ffffff;
-  --accent-soft: #e6ebf2;
+  --accent-soft: #eaf0f8;
   --pick: #a5532c;
   --overlay: rgba(20, 18, 15, .35);
   --raised: #ffffff;
-  --glass: rgba(250, 248, 243, .72);
+  --glass: rgba(255, 255, 255, .72);
   --glass-edge: rgba(255, 255, 255, .7);
   --glass-shine: rgba(255, 255, 255, .8);
-  --glass-active: rgba(29, 28, 26, .07);
-  --sheet: rgba(255, 254, 251, .94);
+  --glass-active: rgba(0, 0, 0, .07);
+  --sheet: rgba(255, 255, 255, .96);
   --tabbar-space: calc(max(10px, var(--safe-bottom) - 10px) + 84px);
 
   --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
