@@ -23,18 +23,25 @@ const store = {
 
 // tabs: 表示するタブの id（並び順）。null のときは feeds.json の既定の並び
 // tabsHidden: 利用者が非表示にしたタブの id（新しく追加されたタブと区別するため）
-// openWith: 記事を開く方法（ask: 毎回選ぶ / nagi: 凪の中で開く / comet: Comet で開く）
+// openWith: 記事を開く方法（ask: 毎回選ぶ / nagi: 凪の中で開く / yoi: ひび手帳のブラウザ yoi で開く）
 const DEFAULT_SETTINGS = {
   theme: 'auto', fontSize: 'medium', images: true, dimRead: true, tabs: null, tabsHidden: [],
-  openWith: 'ask', cometShortcut: 'Cometで開く', showPaid: true,
+  openWith: 'ask', showPaid: true,
 };
 const FIXED_TAB = 'top'; // トップは非表示にできない
+
+function savedSettings() {
+  const s = { ...DEFAULT_SETTINGS, ...store.get('settings', {}) };
+  if (s.openWith === 'comet') s.openWith = 'yoi'; // 前は Comet で開いていた
+  delete s.cometShortcut;
+  return s;
+}
 
 const state = {
   data: null,
   index: new Map(), // id -> { article, category }
   topics: new Map(), // id -> { id, articles, sources, latest }
-  settings: { ...DEFAULT_SETTINGS, ...store.get('settings', {}) },
+  settings: savedSettings(),
   saved: store.get('saved', {}), // id -> { article, category, savedAt, memo }
   read: new Set(store.get('read', [])),
   current: 0,
@@ -677,7 +684,7 @@ function renderReader(id) {
         : '<p class="reader-summary is-empty">この記事の概要はありません。元の記事でお読みください。</p>'}
       <a class="btn-primary" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener noreferrer" data-open-external>${a.book ? '本の詳しい情報を見る' : `${esc(a.source)}で続きを読む`} ${ICON_EXTERNAL}</a>
       ${a.access ? `<p class="reader-paywall">${a.access === 'paid' ? 'この記事は有料記事です。続きを読むには配信元の購読（有料会員）が必要な場合があります。' : 'この記事は会員限定です。続きを読むには配信元への会員登録やログインが必要な場合があります。'}</p>` : ''}
-      <p class="reader-note">${{ ask: '凪の中か Comet かを選んで開きます', nagi: '凪の中で配信元のサイトが開きます', comet: 'Comet で配信元のサイトが開きます' }[state.settings.openWith] || ''}</p>
+      <p class="reader-note">${{ ask: '凪の中か yoi かを選んで開きます', nagi: '凪の中で配信元のサイトが開きます', yoi: 'yoi で配信元のサイトが開きます' }[state.settings.openWith] || ''}</p>
       ${coverageHtml(a)}
       <div class="memo">
         <label for="memo">メモ</label>
@@ -759,28 +766,44 @@ $('#reader-share').addEventListener('click', async () => {
 });
 
 let memoTimer;
-/* ---------- 記事を開く（凪の中 / Comet） ---------- */
-// Comet は URL スキームを公開していないため、iOS の「ショートカット」経由で開く。
-// 利用者が作ったショートカット（既定名「Cometで開く」）に記事の URL を渡して実行する
-function cometUrl(url) {
-  const name = state.settings.cometShortcut || DEFAULT_SETTINGS.cometShortcut;
-  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(url)}`;
+/* ---------- 記事を開く（凪の中 / yoi） ---------- */
+// yoi は、ひび手帳（iPhone アプリ版）の中のブラウザ。
+// ひび手帳の中（iframe）で開かれているときは、枠の中からは開けないので、ひび手帳に頼む
+const embedded = window.parent !== window;
+
+const openHere = (url) => window.open(url, '_blank', 'noopener');
+
+/** ひび手帳に頼む。返事がなければ（古い版・ブラウザ版）、ふつうに開く */
+function askHibi(type, url, otherwise) {
+  const done = (e) => {
+    if (e.source !== window.parent || e.data?.type !== 'hibi:opened' || e.data.url !== url) return;
+    clearTimeout(timer);
+    window.removeEventListener('message', done);
+  };
+  const timer = setTimeout(() => {
+    window.removeEventListener('message', done);
+    otherwise();
+  }, 500);
+  window.addEventListener('message', done);
+  window.parent.postMessage({ type, url }, '*');
 }
 
 function openInNagi(url) {
-  // ホーム画面のアプリでは、凪の上に重なるブラウザ画面で開く（閉じると凪に戻る）
-  window.open(url, '_blank', 'noopener');
+  // 凪の上に重なるブラウザ画面で開く（閉じると凪に戻る）
+  if (embedded) askHibi('nagi:open-page', url, () => openHere(url));
+  else openHere(url);
 }
 
-function openInComet(url) {
-  const target = cometUrl(url);
-  // ひび手帳などの中（iframe）で開かれているときは、iframe の中からはショートカットを起動できない（iOS が止める）。
-  // 同じサイトならいちばん外の画面で開き、別のサイトなら外の画面に頼む
-  if (window.top !== window) {
-    try { window.top.location.href = target; return; } catch (e) { /* 別のサイトの中 */ }
-    try { window.parent.postMessage({ type: 'nagi:open-url', url: target }, '*'); return; } catch (e) { /* 親がいない */ }
-  }
-  location.href = target;
+function openInYoi(url) {
+  if (embedded) {
+    askHibi('nagi:open-yoi', url, () => {
+      toast('yoi で開くには、ひび手帳を新しくしてください');
+      openHere(url);
+    });
+  } else if (/iPhone|iPad/.test(navigator.userAgent)) {
+    // 凪だけで開いているとき：ひび手帳のアプリを開いて、その中の yoi で
+    location.href = `jp.weakestandstrongest.hibi://open/yoi?url=${encodeURIComponent(url)}`;
+  } else openHere(url);
 }
 
 const sheet = $('#open-sheet');
@@ -803,16 +826,17 @@ sheet.addEventListener('click', (e) => {
   const url = sheetUrl;
   hideOpenSheet();
   if (action === 'nagi') openInNagi(url);
-  if (action === 'comet') openInComet(url);
+  if (action === 'yoi') openInYoi(url);
 });
 
 el.readerBody.addEventListener('click', (e) => {
   const link = e.target.closest('[data-open-external]');
   if (!link || !/^https?:/.test(link.href)) return;
   const mode = state.settings.openWith;
-  if (mode === 'nagi') return; // 通常のリンクとして開く
+  if (mode === 'nagi' && !embedded) return; // 通常のリンクとして開く
   e.preventDefault();
-  if (mode === 'comet') openInComet(link.href);
+  if (mode === 'nagi') openInNagi(link.href);
+  else if (mode === 'yoi') openInYoi(link.href);
   else showOpenSheet(link.href);
 });
 
@@ -1124,19 +1148,9 @@ function renderSettings() {
     <div class="settings-group">
       <h3>記事を開く</h3>
       <div class="settings-list">
-        <div class="setting"><span>開き方</span>${segmented('openWith', [['ask', '毎回選ぶ'], ['nagi', '凪'], ['comet', 'Comet']])}</div>
-        <label class="setting"><span>ショートカット名</span><input class="setting-input" data-input="cometShortcut" value="${esc(s.cometShortcut)}" enterkeyhint="done" autocomplete="off"></label>
+        <div class="setting"><span>開き方</span>${segmented('openWith', [['ask', '毎回選ぶ'], ['nagi', '凪'], ['yoi', 'yoi']])}</div>
       </div>
-      <details class="setting-help">
-        <summary>Comet で開くための準備（最初に 1 回だけ）</summary>
-        <ol>
-          <li>iPhone の「ショートカット」アプリを開き、右上の「＋」で新しいショートカットを作る</li>
-          <li>「アクションを追加」で <b>Comet</b> を検索し、<b>Open URL（URL を開く）</b> を追加する</li>
-          <li>URL の欄をタップして「<b>ショートカットの入力</b>」を選ぶ</li>
-          <li>ショートカットの名前を「<b>${esc(s.cometShortcut)}</b>」にして保存する</li>
-        </ol>
-        <p>以後「Cometで開く」を選ぶと、ショートカットが一瞬開いてから Comet で記事が表示されます。名前を変えたときは上の「ショートカット名」も同じにしてください。</p>
-      </details>
+      <p class="setting-help">yoi は、ひび手帳の iPhone アプリに入っているブラウザです。</p>
     </div>
     <div class="settings-group">
       <h3>データ</h3>
@@ -1155,15 +1169,6 @@ function renderSettings() {
     </div>
     <div style="height:32px"></div>`;
 }
-
-el.settings.addEventListener('change', (e) => {
-  const input = e.target.closest('[data-input]');
-  if (!input) return;
-  state.settings[input.dataset.input] = input.value.trim() || DEFAULT_SETTINGS[input.dataset.input];
-  saveSettings();
-  renderSettings();
-  toast('保存しました');
-});
 
 el.settings.addEventListener('click', (e) => {
   const seg = e.target.closest('[data-setting]');

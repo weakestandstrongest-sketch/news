@@ -1323,20 +1323,7 @@ mark {
   font-weight: 600;
 }
 
-/* 設定：入力欄と説明 */
-.setting-input {
-  width: 46%;
-  min-width: 0;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-  font-size: 16px;
-  text-align: right;
-}
-
+/* 設定：説明 */
 .setting-help {
   margin: 10px var(--gutter) 0;
   font-size: 13px;
@@ -1344,14 +1331,6 @@ mark {
   color: var(--ink-2);
 }
 
-.setting-help summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.setting-help ol { margin: 8px 0 0; padding-left: 1.4em; }
-.setting-help p { margin: 8px 0 0; color: var(--ink-3); }
 
 /* ===== 有料・会員限定 ===== */
 .paywall {
