@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     # 30 分ごと（GitHub の混雑状況により数分〜十数分遅れることがあります）
-    - cron: '7,37 * * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
 
 permissions:
