@@ -167,6 +167,16 @@
   });
   addEventListener('hashchange', soon);
   setInterval(soon, 500);
+  // ひび手帳が上の帯を出さないとき：時計のぶんのあきを受けとり、地の色を返す（ひび手帳が、まわりと時計の色を合わせる）
+  var edge = false, ground = '';
+  function bg() { var a = [document.body, document.documentElement]; for (var i = 0; i < 2; i++) { var c = getComputedStyle(a[i]).backgroundColor; if (c && !/^rgba\(.*, 0\)$/.test(c) && c !== 'transparent') return c; } return ''; }
+  function tellEdge() { if (!edge) return; var c = bg(); if (c !== ground) { ground = c; parent.postMessage({ type: 'hibi:edge-ok', bg: c }, '*'); } }
+  addEventListener('message', function (e) {
+    var d = e.data; if (e.source !== parent || !d || d.type !== 'hibi:edge') return;
+    document.documentElement.style.setProperty('--safe-top', Math.max(0, Math.min(120, +d.top || 0)) + 'px');
+    edge = true; ground = null; tellEdge();
+  });
+  setInterval(tellEdge, 500);
   parent.postMessage({ type: 'hibi:bar-hello' }, '*');
 })();
 </script>
