@@ -1,8 +1,8 @@
 // アプリ本体はキャッシュ優先、ニュースデータはネットワーク優先（オフライン時は前回のデータ）
-const VERSION = 'v12';
+const VERSION = 'v13';
 const SHELL = `mynews-shell-${VERSION}`;
 const DATA = 'mynews-data';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png'];
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'sea.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
