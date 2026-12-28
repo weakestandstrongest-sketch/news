@@ -49,6 +49,8 @@
         <div class="pager" id="pager"></div>
       </section>
 
+      <section class="view view-tide" data-view="tide" id="tide-view" hidden></section>
+
       <section class="view view-search" data-view="search" hidden>
         <div class="view-head">
           <h2 class="view-title">検索</h2>
@@ -77,6 +79,10 @@
 
     <nav class="tabbar" aria-label="メニュー">
       <span class="tabbar-hl" aria-hidden="true"><i></i></span>
+      <button class="tabbar-item" data-target="tide">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3 0 3-2.5 6-2.5S12 9 15 9s3-2.5 6-2.5M3 13.5c3 0 3-2.5 6-2.5s3 2.5 6 2.5 3-2.5 6-2.5M3 18c3 0 3-2.5 6-2.5s3 2.5 6 2.5 3-2.5 6-2.5"/></svg>
+        <span>潮</span>
+      </button>
       <button class="tabbar-item is-active" data-target="news">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>
         <span>ニュース</span>
@@ -133,7 +139,7 @@
 <script>
 (function () {
   if (window.parent === window) return;
-  var on = false, last = '', raf = 0, C = { bar: '.tabbar', items: '.tabbar .tabbar-item', label: 'span', key: function (el) { return el.dataset.target; }, active: function (el) { return el.classList.contains('is-active'); }, sym: { news: 'newspaper', search: 'magnifyingglass', saved: 'bookmark', settings: 'gearshape' } };
+  var on = false, last = '', raf = 0, C = { bar: '.tabbar', items: '.tabbar .tabbar-item', label: 'span', key: function (el) { return el.dataset.target; }, active: function (el) { return el.classList.contains('is-active'); }, sym: { tide: 'water.waves', news: 'newspaper', search: 'magnifyingglass', saved: 'bookmark', settings: 'gearshape' } };
   var items = function () { return Array.prototype.slice.call(document.querySelectorAll(C.items)); };
   var keyOf = function (el, i) { return C.key ? C.key(el, i) : 'i' + i; };
   function state() {

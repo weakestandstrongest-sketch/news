@@ -668,7 +668,8 @@ mark {
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc((100% - 8px) / 4);
+  width: calc((100% - 8px) / 5);
+  transform: translateX(100%);
   pointer-events: none;
   transition: transform 620ms cubic-bezier(.34, 1.45, .5, 1);
 }
@@ -1412,8 +1413,7 @@ mark {
 .sea-ticks { display: flex; gap: 5px; flex: none; }
 .sea-ticks i { width: 9px; height: 2px; border-radius: 2px; background: #fff; opacity: .3; transition: width .4s var(--ease), opacity .4s; }
 .sea-ticks i.on { width: 24px; opacity: 1; }
-.sea-rest { padding-top: 10px; }
-.is-sea .page-inner:has(.tide) { padding-bottom: 0; }
+.view > .tide { height: 100%; }
 
 .tide-photos { position: absolute; inset: 0 0 auto; height: 62%; }
 .tide-photos img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .55s; }

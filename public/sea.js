@@ -98,9 +98,9 @@ export function horizon(root, items, { index = 0, scale = 1, font, onChange, onE
     const mine = shots, w = W;
     mine.set(n, paint(n, null)); // 写真が届くまでは空
     const img = await photo(items[n].image);
-    if (img && mine === shots && w === W) { mine.set(n, paint(n, img)); dirty = true; kick(); }
+    if (img && mine === shots && mine.has(n) && w === W) { mine.set(n, paint(n, img)); dirty = true; kick(); }
   }
-  function near() { shot(i); shot(i + 1); shot(i - 1); }
+  function near() { for (const n of shots.keys()) if (Math.abs(n - i) > 2) shots.delete(n); shot(i); shot(i + 1); shot(i - 1); }
 
   function fit() {
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -153,14 +153,16 @@ export function horizon(root, items, { index = 0, scale = 1, font, onChange, onE
   function tick(now) {
     raf = 0;
     if (!cv.isConnected) { ro.disconnect(); return; }
-    if (!isLive()) return; // 見えていないあいだは止める（kick で動きだす）
+    if (!W) return;
+    const live = isLive();
+    if (!live && !dirty) return; // 見えていないあいだは止める（kick で動きだす）。となりの面のために、1枚だけは描いておく
     if (anim) {
       const k = clamp((now - anim.t) / anim.ms, 0, 1), e = 1 - Math.pow(1 - k, 3);
       p = anim.from + (anim.to - anim.from) * e;
       if (k === 1) { if (anim.to === 1) { i = next; onChange(i); near(); } next = null; p = 0; anim = null; dirty = true; }
     }
     draw(now);
-    if (!still.matches || anim || next != null) kick();
+    if (live && (!still.matches || anim || next != null)) kick();
   }
   function kick() { if (!raf) raf = requestAnimationFrame(tick); }
 
@@ -205,7 +207,8 @@ export function horizon(root, items, { index = 0, scale = 1, font, onChange, onE
   });
   const ro = new ResizeObserver(fit); ro.observe(cv);
   fit(); onChange(i);
-  return { kick, repaint: () => { W = 0; fit(); }, get index() { return i; } };
+  // 消すときは、つけた動きごと、まっさらな要素に取りかえる
+  return { kick, destroy() { ro.disconnect(); cancelAnimationFrame(raf); shots = new Map(); W = 0; for (const c of [cv, comp]) c.width = c.height = 0; root.replaceWith(root.cloneNode(true)); } };
 }
 
 /** 潮：times（全部の記事の時刻）の多さを曲線にし、items の話を点で置く */
