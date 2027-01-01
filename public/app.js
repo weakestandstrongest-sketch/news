@@ -1,5 +1,5 @@
 // 凪（Nagi）— 広告のない個人用ニュースリーダー
-import { horizon, tide } from './sea.js';
+import { tide } from './sea.js';
 
 const DATA_URL = 'data/news.json';
 const PREFIX = 'mynews:';
@@ -26,10 +26,9 @@ const store = {
 // tabs: 表示するタブの id（並び順）。null のときは feeds.json の既定の並び
 // tabsHidden: 利用者が非表示にしたタブの id（新しく追加されたタブと区別するため）
 // openWith: 記事を開く方法（ask: 毎回選ぶ / nagi: 凪の中で開く / yoi: ひび手帳のブラウザ yoi で開く）
-// look: ニュースの見せ方（sea: 水平線 / list: 一覧）
 const DEFAULT_SETTINGS = {
   theme: 'auto', fontSize: 'medium', images: true, dimRead: true, tabs: null, tabsHidden: [],
-  openWith: 'ask', showPaid: true, look: 'sea',
+  openWith: 'ask', showPaid: true,
 };
 const FIXED_TAB = 'top'; // トップは非表示にできない
 
@@ -37,6 +36,7 @@ function savedSettings() {
   const s = { ...DEFAULT_SETTINGS, ...store.get('settings', {}) };
   if (s.openWith === 'comet') s.openWith = 'yoi'; // 前は Comet で開いていた
   delete s.cometShortcut;
+  delete s.look; // 前は「水平線」と「一覧」を選べた
   return s;
 }
 
@@ -311,6 +311,12 @@ function bookTodayHtml() {
 }
 
 /* ---------- カテゴリページ ---------- */
+// いちばん上に大きく出す1本。写真のあるものを、はじめの数本から選ぶ
+function takeLead(list) {
+  const n = state.settings.images ? list.slice(0, 5).findIndex((a) => a.image) : 0;
+  return list.splice(Math.max(0, n), 1)[0];
+}
+
 function categoryHtml(cat, isTop) {
   let html = cat.id === 'books' ? bookTodayHtml() : '';
   if (isTop && state.data.sample) {
@@ -321,9 +327,6 @@ function categoryHtml(cat, isTop) {
   }
 
   const shownTopics = new Set();
-  const main = seaItems(cat), ids = new Set(main.map((a) => a.id)); // 水平線に出した話は、下の一覧には出さない
-  if (main.length) html += horizonHtml(main);
-  main.forEach((a) => topicOf(a) && shownTopics.add(a.topic));
   let list;
   if (isTop) {
     list = [];
@@ -331,28 +334,28 @@ function categoryHtml(cat, isTop) {
     const topics = rankedTopics().slice(0, TOP_TOPICS + 1);
     if (topics.length) {
       topics.forEach((t) => shownTopics.add(t.id));
-      const leads = topics.map(leadOf).filter((a) => !ids.has(a.id));
-      list.push(...leads, ...main);
-      if (!main.length) html += heroHtml(leads.shift());
+      const leads = topics.map(leadOf);
+      list.push(...leads);
+      html += heroHtml(takeLead(leads));
       if (leads.length) {
         html += `<div class="section"><div class="section-head"><h3>多くのメディアが報じている話題</h3></div>
           ${leads.map((a) => rowHtml(a)).join('')}</div>`;
       }
     }
-    const latest = collapseTopics(visibleArticles(cat.articles).filter((a) => !ids.has(a.id)), shownTopics).slice(0, TOP_LIMIT);
+    const latest = collapseTopics(visibleArticles(cat.articles).filter((a) => !list.includes(a)), shownTopics).slice(0, TOP_LIMIT);
     list.push(...latest);
     if (latest.length) {
-      const head = topics.length || main.length;
+      const head = topics.length;
       if (head) html += `<div class="section"><div class="section-head"><h3>最新のニュース</h3></div>`;
-      else html += heroHtml(latest.shift());
+      else html += heroHtml(takeLead(latest));
       html += latest.map((a) => rowHtml(a)).join('');
       if (head) html += '</div>';
     }
   } else {
-    list = collapseTopics(visibleArticles(cat.articles).filter((a) => !ids.has(a.id)), shownTopics);
-    if (!list.length && !main.length) return html + emptyHtml(ICON_CLOUD, '無料で読める記事はありませんでした。<br>設定で「有料・会員限定の記事も表示」をオンにすると表示されます。');
-    const rest = main.length ? list : list.slice(1);
-    if (!main.length) html += heroHtml(list[0]);
+    list = collapseTopics(visibleArticles(cat.articles), shownTopics);
+    if (!list.length) return html + emptyHtml(ICON_CLOUD, '無料で読める記事はありませんでした。<br>設定で「有料・会員限定の記事も表示」をオンにすると表示されます。');
+    const rest = [...list];
+    html += heroHtml(takeLead(rest));
     rest.forEach((a, i) => {
       html += a.image && (i + 1) % 7 === 0 ? featureHtml(a) : rowHtml(a);
     });
@@ -408,43 +411,9 @@ function topicsPageHtml() {
     <p class="page-foot">話題 ${topics.length} 件</p>`;
 }
 
-/* ---------- 水平線・潮 ---------- */
-const sea = { live: new Map(), first: new Map(), at: null }; // live: 描いている水平線（カテゴリごと）、first・at: 見ていた話と時刻
-const seaLook = () => state.settings.look !== 'list';
+/* ---------- 潮 ---------- */
+const sea = { at: null }; // at: 見ていた時刻
 const seaImage = (a) => (state.settings.images ? a.image || '' : '');
-
-// そのカテゴリの主な話。トップは多くのメディアが報じた話題から。写真のあるものを先に
-function seaItems(cat) {
-  if (!seaLook() || cat.id === 'books') return [];
-  const shown = new Set();
-  const leads = cat.id === FIXED_TAB ? rankedTopics().slice(0, 12).map((t) => { shown.add(t.id); return leadOf(t); }) : [];
-  const seen = new Set(), list = [...leads, ...collapseTopics(visibleArticles(cat.articles), shown)].filter((a) => a && !seen.has(a.id) && seen.add(a.id));
-  const pics = list.filter((a) => a.image);
-  return (pics.length >= 4 ? pics : list).slice(0, 8);
-}
-
-function horizonHtml(main) {
-  return `<a class="sea-hero"><canvas aria-hidden="true"></canvas>
-    <span class="sea-foot"><span class="sea-meta"></span><span class="sea-ticks" aria-hidden="true">${main.map(() => '<i></i>').join('')}</span></span></a>`;
-}
-
-function setupHorizon(page, cat) {
-  const root = page.querySelector('.sea-hero');
-  const main = seaItems(cat), ticks = root.querySelectorAll('.sea-ticks i');
-  return horizon(root, main.map((a) => ({ id: a.id, title: a.title, image: seaImage(a), publishedAt: a.publishedAt })), {
-    index: Math.max(0, main.findIndex((a) => a.id === sea.first.get(cat.id))),
-    scale: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1,
-    font: getComputedStyle(document.documentElement).getPropertyValue('--serif'),
-    onChange(i) {
-      const a = main[i]; sea.first.set(cat.id, a.id);
-      root.dataset.article = a.id; root.href = safeUrl(a.url); root.setAttribute('aria-label', a.title);
-      root.querySelector('.sea-meta').innerHTML = metaHtml(a);
-      ticks.forEach((t, n) => t.classList.toggle('on', n === i));
-    },
-    onEdge: (d) => goToCategory(state.current + d),
-    isLive: () => state.view === 'news' && !state.readerId && !document.hidden && visibleCategories()[state.current]?.id === cat.id && page.scrollTop < page.clientHeight,
-  });
-}
 
 function tideHtml() {
   return `<div class="tide" id="tide"><div class="tide-photos" aria-hidden="true"><img alt=""><img alt=""></div>
@@ -491,23 +460,11 @@ function renderTide() {
 }
 
 // 上と下のバーも夜の色にする画面か
-const onSea = () => !state.readerId && (state.view === 'tide' || (state.view === 'news' && seaLook()));
-// 水平線は、いまの面とその両どなりだけ描く（メモリーを使いすぎないように）
-function seaKick() {
+const onSea = () => !state.readerId && state.view === 'tide';
+function seaTone() {
   const root = document.documentElement, on = onSea();
   if (root.classList.contains('sea-on') !== on) { root.classList.toggle('sea-on', on); themeColor(); }
-  if (state.view !== 'news' || !state.data || !el.pager.clientWidth) return;
-  const cats = visibleCategories();
-  for (const [id, h] of sea.live) if (Math.abs(cats.findIndex((c) => c.id === id) - state.current) > 1) { h.destroy(); sea.live.delete(id); }
-  for (const c of cats.slice(Math.max(0, state.current - 1), state.current + 2)) {
-    const page = el.pager.querySelector(`.page[data-cat="${c.id}"]`);
-    if (!sea.live.has(c.id) && page?.querySelector('.sea-hero')) sea.live.set(c.id, setupHorizon(page, c));
-  }
-  sea.live.get(cats[state.current]?.id)?.kick();
 }
-const seaHeight = () => el.pager.clientHeight && el.pager.style.setProperty('--page-h', `${el.pager.clientHeight}px`);
-new ResizeObserver(seaHeight).observe(el.pager);
-document.addEventListener('visibilitychange', seaKick);
 
 
 function renderNews() {
@@ -521,22 +478,19 @@ function renderNews() {
   // 描き直しても、それぞれのページの読んでいた位置はそのまま（自動更新や設定の変更で先頭に戻さない）
   const tops = new Map([...el.pager.querySelectorAll('.page[data-cat]')].map((p) => [p.dataset.cat, p.scrollTop]));
   el.pager.innerHTML = cats
-    .map((c, i) => `<div class="page scroll${seaLook() ? ' is-sea' : ''}" data-cat="${c.id}" role="tabpanel">
+    .map((c, i) => `<div class="page scroll" data-cat="${c.id}" role="tabpanel">
       <div class="ptr"><span></span></div>
       <div class="page-inner">${c.type === 'topics' ? topicsPageHtml() : categoryHtml(c, c.id === FIXED_TAB)}</div>
     </div>`)
     .join('');
 
   el.pager.querySelectorAll('.page').forEach(setupPullToRefresh);
-  seaHeight();
-  sea.live.clear(); // 前の絵は、画面から外れたところで自分で止まる
-  el.pager.querySelectorAll('.page').forEach((p) => p.addEventListener('scroll', () => sea.live.get(p.dataset.cat)?.kick(), { passive: true }));
   if (state.view === 'tide') renderTide();
   el.pager.querySelectorAll('.page[data-cat]').forEach((p) => { if (tops.get(p.dataset.cat)) p.scrollTop = tops.get(p.dataset.cat); });
   requestAnimationFrame(() => {
     el.pager.scrollLeft = state.current * el.pager.clientWidth;
     centerTab(state.current, false);
-    seaKick();
+    seaTone();
   });
 }
 
@@ -564,7 +518,7 @@ function setActive(i) {
   centerTab(i);
   const cat = visibleCategories()[i];
   if (cat) store.set('lastCat', cat.id);
-  seaKick();
+  seaTone();
 }
 
 function goToCategory(i) {
@@ -829,7 +783,7 @@ function openReader(id, { push = true } = {}) {
   if (!renderReader(id)) return;
   markRead(id);
   el.reader.classList.add('is-open');
-  seaKick();
+  seaTone();
   el.reader.setAttribute('aria-hidden', 'false');
   if (push && !NO_PUSH) { history.pushState({ reader: id }, ''); readerPushed = true; }
 }
@@ -841,7 +795,7 @@ function closeReader() {
   el.reader.style.transform = '';
   state.readerId = null;
   if (state.view === 'saved') renderSaved();
-  seaKick();
+  seaTone();
 }
 
 window.addEventListener('popstate', (e) => {
@@ -1080,9 +1034,9 @@ function showView(name) {
   el.app.classList.toggle('is-sub', name !== 'news');
 
   if (name === 'news') {
-    requestAnimationFrame(() => { el.pager.scrollLeft = state.current * el.pager.clientWidth; seaKick(); });
+    requestAnimationFrame(() => { el.pager.scrollLeft = state.current * el.pager.clientWidth; seaTone(); });
   }
-  seaKick();
+  seaTone();
   if (name === 'tide') renderTide();
   if (name === 'saved') renderSaved();
   if (name === 'settings') {
@@ -1258,7 +1212,6 @@ function renderSettings() {
       <h3>表示</h3>
       <div class="settings-list">
         <div class="setting"><span>文字の大きさ</span>${segmented('fontSize', [['small', '小'], ['medium', '標準'], ['large', '大'], ['xlarge', '特大']])}</div>
-        <div class="setting"><span>ニュースの見せ方</span>${segmented('look', [['sea', '水平線'], ['list', '一覧']])}</div>
         <div class="setting"><span>テーマ</span>${segmented('theme', [['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']])}</div>
         <div class="setting"><span>画像を表示</span>${switchHtml('data-toggle="images"', s.images, '画像を表示')}</div>
         <div class="setting"><span>既読の記事を薄くする</span>${switchHtml('data-toggle="dimRead"', s.dimRead, '既読の記事を薄くする')}</div>
@@ -1410,7 +1363,7 @@ async function init() {
     requestAnimationFrame(() => {
       el.pager.scrollLeft = i * el.pager.clientWidth;
       centerTab(i, false);
-      seaKick();
+      seaTone();
     });
   }
 
