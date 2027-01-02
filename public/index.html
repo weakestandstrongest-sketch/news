@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <!-- 混ざったスクリプトを動かさない。下のスクリプトを書きかえたら npm test が新しい番号を教える -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-RtMSlO8XM+oXqi7qHAnU0EgCyjiP8dtekH/B4M1dK4Q=' 'sha256-LxvctbOgVStiA4OlMSZYu232hiqNfiw3QfPdGn/hb+w='; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light dark">

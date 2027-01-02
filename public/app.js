@@ -632,7 +632,20 @@ function buildIndex() {
 async function fetchData() {
   const res = await fetch(DATA_URL, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return plainIds(await res.json());
+}
+
+// 番号（画面の中の目印に使う）は、英数字だけのものを通す。ほかの文字は、出すときに esc() で必ずただの文字にする
+const PLAIN_ID = /^[\w-]{1,80}$/;
+function plainIds(data) {
+  if (!data || !Array.isArray(data.categories)) throw new Error('ニュースの形がちがいます');
+  data.categories = data.categories.filter((c) => c && PLAIN_ID.test(c.id) && Array.isArray(c.articles));
+  for (const c of data.categories) {
+    c.articles = c.articles.filter((a) => a && PLAIN_ID.test(a.id));
+    for (const a of c.articles) if (a.topic != null && !PLAIN_ID.test(a.topic)) delete a.topic;
+  }
+  if (Array.isArray(data.topics)) data.topics = data.topics.filter((x) => x && PLAIN_ID.test(x.id));
+  return data;
 }
 
 async function refresh({ manual = false } = {}) {

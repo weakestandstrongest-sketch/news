@@ -1,5 +1,5 @@
 // アプリ本体はキャッシュ優先、ニュースデータはネットワーク優先（オフライン時は前回のデータ）
-const VERSION = 'v15';
+const VERSION = 'v16';
 const SHELL = `mynews-shell-${VERSION}`;
 const DATA = 'mynews-data';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'sea.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png'];
